@@ -1,0 +1,70 @@
+name: Build THE DAY BUSINESS RDC JR v4
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_url:
+        description: Supabase JR URL
+        required: true
+        default: https://aerviuozxyyvcxtiuiln.supabase.co
+        type: string
+      test_publishable_key:
+        description: Supabase JR publishable key
+        required: true
+        type: string
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout JR v4
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter 3.47.8
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze source
+        run: flutter analyze --no-fatal-infos
+
+      - name: Build lightweight ARM64 APK
+        run: >-
+          flutter build apk --flavor qa --release --split-per-abi
+          --dart-define=TDB_SUPABASE_TEST_URL=${{ inputs.test_url }}
+          --dart-define=TDB_SUPABASE_TEST_PUBLISHABLE_KEY=${{ inputs.test_publishable_key }}
+
+      - name: Build universal APK
+        run: >-
+          flutter build apk --flavor qa --release
+          --dart-define=TDB_SUPABASE_TEST_URL=${{ inputs.test_url }}
+          --dart-define=TDB_SUPABASE_TEST_PUBLISHABLE_KEY=${{ inputs.test_publishable_key }}
+
+      - name: Rename artifacts
+        run: |
+          mkdir -p artifacts
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-qa-release.apk artifacts/the-day-business-rdc-jr-v4-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-qa-release.apk artifacts/the-day-business-rdc-jr-v4-arm32.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-qa-release.apk artifacts/the-day-business-rdc-jr-v4-x86_64.apk
+          cp build/app/outputs/flutter-apk/app-qa-release.apk artifacts/the-day-business-rdc-jr-v4-universal.apk
+          sha256sum artifacts/* > artifacts/SHA256SUMS.txt
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-day-business-rdc-jr-v4-apks
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
